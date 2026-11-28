@@ -1,0 +1,112 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UoS Solar Expansion - Management Dashboard</title>
+<style>
+:root{--bg:#f4f6fa;--card:#fff;--ink:#1b2437;--mut:#5f6b7f;--navy:#1F3864;--blue:#2E75B6;--lb:#9DC3E6;--g:#548235;--r:#C0504D;--a:#d99a00;--line:#dde3ee}
+@media(prefers-color-scheme:dark){:root{--bg:#10151f;--card:#1a2232;--ink:#e8edf6;--mut:#9aa7bd;--navy:#9DC3E6;--line:#2b3650}}
+*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:#1F3864;color:#fff;padding:18px 24px}header h1{margin:0;font-size:20px}header p{margin:4px 0 0;font-size:12px;opacity:.85}
+main{max-width:1200px;margin:0 auto;padding:16px}
+.grid{display:grid;gap:14px}.kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.two{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.k .l{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}.k .v{font-size:21px;font-weight:700;margin-top:4px;white-space:nowrap}.k .s{font-size:11px;color:var(--mut);margin-top:2px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+h2{font-size:14px;margin:0 0 8px;color:var(--navy)}
+.reco{padding:14px 16px;border-radius:10px;font-weight:700;font-size:15px;color:#fff}
+.tabs button{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:7px 14px;border-radius:20px;cursor:pointer;font-size:13px;margin-right:6px}
+.tabs button.on{background:#1F3864;color:#fff;border-color:#1F3864}
+.sl{display:grid;grid-template-columns:1fr 70px;gap:2px 8px;margin:9px 0;font-size:12px}.sl label{color:var(--mut)}.sl b{text-align:right}.sl input{grid-column:1/3;width:100%}
+table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child,#risk th:last-child{text-align:left}th{color:var(--mut);font-weight:600}
+svg{width:100%;height:auto;display:block}svg text{fill:var(--ink);font-size:14px}svg .m{fill:var(--mut)}
+.note{font-size:11px;color:var(--mut);margin-top:8px}.pill{padding:2px 8px;border-radius:10px;color:#fff;font-size:11px;font-weight:700}
+</style></head><body>
+<header><h1>Management Dashboard: Solar PV Expansion, University of Sargodha</h1><p>Interactive version of the capital budgeting model. Change the scenario or sliders and every result recalculates. Figures are assumptions for an academic project, not UoS records.</p></header>
+<main>
+<div class="card" style="margin-bottom:14px"><div class="tabs" id="tabs"></div></div>
+<div class="reco" id="reco" style="margin-bottom:14px"></div>
+<div class="grid kpis" id="kpis" style="margin-bottom:14px"></div>
+<div class="grid two">
+ <div class="card"><h2>What-if inputs</h2><div id="sliders"></div><button id="reset" style="margin-top:6px;padding:6px 12px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer">Reset to scenario</button><div class="note">Project size is fixed at 1,213 kWp (roof-limited). Tariff, cost and yield sliders are % changes from the scenario value.</div></div>
+ <div class="card"><h2>Cumulative cash flow (Rs million)</h2><div id="c1"></div></div>
+ <div class="card"><h2>Scenario comparison (live)</h2><div id="c2"></div><div class="note" id="expn"></div></div>
+ <div class="card"><h2>Sensitivity: change in NPV for a 20% move (Rs million)</h2><div id="c3"></div></div>
+ <div class="card"><h2>Financing options</h2><div id="fin"></div></div>
+ <div class="card"><h2>Annual cash flow (Rs million)</h2><div id="c4"></div></div>
+</div>
+<div class="card" style="margin-top:14px"><h2>Key risks</h2><table id="risk"></table></div>
+<p class="note">Method: incremental analysis of the new expansion only; savings = self-consumed kWh x avoided variable tariff; exports at Rs 8.13/kWh (net billing); 14% discount rate = SBP 12% + 2% premium; no tax (public university). See the report and Excel model for details and limitations.</p>
+</main>
+<script>
+const K=1213,CPK=115560,OMK=3000,INV=14000,TARIFF1=(20+1)*1.18,LIFE=25,REPY=12,REPF=.8,REPE=.04,INS=.0035,FIN=.15,REINV=.12,LIQ=80,LTV=.7,LR=.15,LY=7,LS=.17,DSCRMIN=1.3;
+const SC={Conservative:{y:1300,deg:.007,sc:.70,g:.02,ex:6,mult:1.15,om:1.2,oi:.10,disc:.16},Base:{y:1400,deg:.0055,sc:.80,g:.04,ex:8.13,mult:1,om:1,oi:.08,disc:.14},Optimistic:{y:1480,deg:.0045,sc:.88,g:.07,ex:10,mult:.92,om:.9,oi:.06,disc:.12}};
+const PROB={Conservative:.3,Base:.5,Optimistic:.2};
+function flows(p){const capex=K*CPK*p.mult/1e6,opex=K*OMK*p.om/1e6+INS*capex,repl=K*INV*REPF/1e6,cf=[-capex],sav=[0],exp=[0],cost=[0];
+ for(let t=1;t<=LIFE;t++){const gen=K*p.y*Math.pow(1-p.deg,t-1),s=gen*p.sc*p.t1*Math.pow(1+p.g,t-1)/1e6,e=gen*(1-p.sc)*p.ex/1e6;let c=opex*Math.pow(1+p.oi,t-1)+(t==REPY?repl*Math.pow(1+REPE,t):0);sav.push(s);exp.push(e);cost.push(-c);cf.push(s+e-c)}
+ return{cf,capex,sav,exp,cost,opex}}
+const npv=(cf,r)=>cf.reduce((a,c,t)=>a+c/Math.pow(1+r,t),0);
+function irr(cf){let a=0,fa=npv(cf,a);for(let r=.01;r<=3;r+=.01){const fb=npv(cf,r);if(fa>0&&fb<=0){let lo=a,hi=r;for(let i=0;i<80;i++){const m=(lo+hi)/2;npv(cf,m)>0?lo=m:hi=m}return(lo+hi)/2}a=r;fa=fb}return NaN}
+function mirr(cf,f,r){const n=cf.length-1;let fv=0,pv=0;cf.forEach((c,t)=>{if(c>0)fv+=c*Math.pow(1+r,n-t);else pv+=c/Math.pow(1+f,t)});return pv<0&&fv>0?Math.pow(fv/-pv,1/n)-1:NaN}
+function payback(cf,disc){let cum=0;for(let t=0;t<cf.length;t++){const v=disc?cf[t]/Math.pow(1+disc,t):cf[t];if(t>0&&cum<0&&cum+v>=0)return t-1+(-cum)/v;cum+=v}return NaN}
+function model(p){const F=flows(p),r=p.disc,N=npv(F.cf,r),opcf=F.cf.slice(1);const loan=F.capex*LTV,pmt=loan*LR/(1-Math.pow(1+LR,-LY)),lease=F.capex*LS/(1-Math.pow(1+LS,-LY));
+ const pvop=npv([0,...opcf],r),pvl=npv([0,...Array(LY).fill(pmt)],r),pvs=npv([0,...Array(LY).fill(lease)],r);
+ const dsl=Math.min(...opcf.slice(0,LY))/pmt,dss=Math.min(...opcf.slice(0,LY))/lease;
+ const cum=[];F.cf.reduce((a,c,i)=>(cum[i]=a+c,a+c),0);
+ return{F,N,irr:irr(F.cf),mirr:mirr(F.cf,FIN,REINV),pi:F.capex>0?pvop/F.capex:0,pb:payback(F.cf,0),dpb:payback(F.cf,r),cum,loan,pmt,lease,dsl,dss,
+  fin:[{n:'Self-financing',cash:F.capex,npv:N,dscr:null,ok:F.capex<=LIQ},{n:'Bank loan (70%)',cash:F.capex-loan,npv:-(F.capex-loan)+pvop-pvl,dscr:dsl,ok:F.capex-loan<=LIQ&&dsl>=DSCRMIN},{n:'Lease (7 yr)',cash:0,npv:pvop-pvs,dscr:dss,ok:dss>=DSCRMIN}]}}
+let cur='Base',adj={tariff:0,cost:0,yield:0,sc:0,disc:0};
+const ALL=n=>({...SC[n],t1:TARIFF1});
+function params(){const b=ALL(cur);return{...b,t1:b.t1*(1+adj.tariff/100),mult:b.mult*(1+adj.cost/100),y:b.y*(1+adj.yield/100),sc:Math.min(1,b.sc*(1+adj.sc/100)),disc:b.disc+adj.disc/100}}
+const f1=x=>isFinite(x)?x.toFixed(1):'n/a',f0=x=>Math.round(x).toLocaleString('en-US'),pc=x=>isFinite(x)?(x*100).toFixed(1)+'%':'n/a';
+const col=(ok,mid)=>ok?'var(--g)':mid?'var(--a)':'var(--r)';
+function svgLine(vals,labelsY,w=560,h=240,cols=['var(--blue)'],zeroMark){ }
+function render(){const p=params(),M=model(p);
+ document.getElementById('tabs').innerHTML=Object.keys(SC).map(n=>`<button class="${n==cur?'on':''}" onclick="setS('${n}')">${n}</button>`).join('')+'<span class="note"> Scenario sets all inputs; sliders adjust on top.</span>';
+ // scenarios (unadjusted by sliders to be comparable? use sliders too)
+ const sres=Object.keys(SC).map(n=>{const b=ALL(n);const q={...b,t1:b.t1*(1+adj.tariff/100),mult:b.mult*(1+adj.cost/100),y:b.y*(1+adj.yield/100),sc:Math.min(1,b.sc*(1+adj.sc/100)),disc:b.disc+adj.disc/100};return{n,m:model(q),pr:PROB[n]}});
+ const en=sres.reduce((a,s)=>a+s.pr*s.m.N,0),pneg=sres.reduce((a,s)=>a+(s.m.N<0?s.pr:0),0);
+ let rec,rc;
+ if(M.N<=0){rec='DO NOT EXPAND under current assumptions: NPV is not positive.';rc='#C0504D'}
+ else if(en<=0||pneg>.4){rec='POSTPONE: risk-adjusted value is not convincing.';rc='#d99a00'}
+ else if(sres[0].m.N<=0){rec='EXPAND IN PHASES: NPV is positive in Base but negative in the Conservative case. Confirm assumed inputs first.';rc='#2E75B6'}
+ else{rec='EXPAND: NPV is positive in every scenario. Confirm assumed inputs (bills, tariff, quotations) before approval.';rc='#548235'}
+ const R=document.getElementById('reco');R.textContent='Recommendation: '+rec;R.style.background=rc;
+ const kp=[['NPV @ '+pc(p.disc),'Rs '+f1(M.N)+' m','Required return exceeded?',M.N>0,false],['IRR',pc(M.irr),'vs discount rate '+pc(p.disc),M.irr>p.disc+.05,M.irr>p.disc],['MIRR',pc(M.mirr),'reinvest 12%, finance 15%',M.mirr>p.disc,false],['Payback',f1(M.pb)+' yrs','discounted '+f1(M.dpb)+' yrs',M.pb<=5,M.pb<=10],['Profitability index',isFinite(M.pi)?M.pi.toFixed(2)+'x':'n/a','accept if > 1',M.pi>1.2,M.pi>1],['Project cost','Rs '+f1(M.F.capex)+' m','Rs '+f0(M.F.capex*1e6/K)+' per kWp',true,false],['Expected NPV','Rs '+f1(en)+' m','30 / 50 / 20 weights',en>0,false],['P(NPV < 0)',pc(pneg),'across 3 scenarios',pneg<=.1,pneg<=.25]];
+ document.getElementById('kpis').innerHTML=kp.map(k=>`<div class="card k"><div class="l">${k[0]}</div><div class="v"><span class="dot" style="background:${col(k[3],k[4])}"></span>${k[1]}</div><div class="s">${k[2]}</div></div>`).join('');
+ document.getElementById('c1').innerHTML=lineChart(M.cum,M.pb);
+ document.getElementById('c2').innerHTML=barChart(sres.map(s=>[s.n,s.m.N]),en);
+ document.getElementById('expn').textContent=`Expected NPV Rs ${f1(en)} m; probability of negative NPV ${pc(pneg)}.`;
+ // tornado
+ const tests=[['Avoided tariff',{tariff:20},{tariff:-20}],['Project cost',{cost:20},{cost:-20}],['Solar yield',{yield:20},{yield:-20}],['Self-consumption',{sc:10},{sc:-10}],['Discount rate',{disc:2},{disc:-2}]];
+ const tr=tests.map(t=>{const mk=d=>{const b=ALL(cur);const a={...adj};for(const k in d)a[k]=(a[k]||0)+d[k];return model({...b,t1:b.t1*(1+a.tariff/100),mult:b.mult*(1+a.cost/100),y:b.y*(1+a.yield/100),sc:Math.min(1,b.sc*(1+a.sc/100)),disc:b.disc+a.disc/100}).N-M.N};const lo=mk(t[1]),hi=mk(t[2]);return[t[0],Math.min(lo,hi),Math.max(lo,hi)]}).sort((a,b)=>(b[2]-b[1])-(a[2]-a[1]));
+ document.getElementById('c3').innerHTML=tornado(tr);
+ document.getElementById('fin').innerHTML=`<table><tr><th></th><th>Cash yr 0</th><th>NPV</th><th>Min DSCR</th><th>Eligible</th></tr>${M.fin.map(f=>`<tr><td>${f.n}</td><td>${f1(f.cash)}</td><td>${f1(f.npv)}</td><td>${f.dscr==null?'n/a':f.dscr.toFixed(2)+'x'}</td><td><span class="pill" style="background:${f.ok?'#548235':'#C0504D'}">${f.ok?'Yes':'No'}</span></td></tr>`).join('')}</table><div class="note">Eligible = cash needed in year 0 within Rs ${LIQ} m liquidity and DSCR of at least ${DSCRMIN}x. Values in Rs million.</div>`;
+ document.getElementById('c4').innerHTML=barsAnnual(M.F);
+ for(const k in adj){const e=document.getElementById('v_'+k);if(e)e.textContent=(adj[k]>0?'+':'')+adj[k]+(k=='disc'?' pts':'%')}
+}
+function setS(n){cur=n;render()}
+const SLD=[['tariff','Avoided tariff',-30,30,5],['cost','Project cost',-30,30,5],['yield','Solar yield',-20,20,5],['sc','Self-consumption',-20,10,5],['disc','Discount rate (points)',-4,4,1]];
+document.getElementById('sliders').innerHTML=SLD.map(s=>`<div class="sl"><label>${s[1]}</label><b id="v_${s[0]}">0%</b><input type="range" id="s_${s[0]}" min="${s[2]}" max="${s[3]}" step="${s[4]}" value="0"></div>`).join('');
+SLD.forEach(s=>document.getElementById('s_'+s[0]).oninput=e=>{adj[s[0]]=+e.target.value;render()});
+document.getElementById('reset').onclick=()=>{for(const k in adj){adj[k]=0;document.getElementById('s_'+k).value=0}render()};
+function lineChart(v,pb){const w=560,h=230,l=44,r=10,t=14,b=26,mn=Math.min(...v,0),mx=Math.max(...v,1),X=i=>l+i*(w-l-r)/(v.length-1),Y=y=>t+(mx-y)*(h-t-b)/(mx-mn);
+ let s=`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Cumulative cash flow"><line x1="${l}" x2="${w-r}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--mut)"/>`;
+ [0,.5,1].forEach(f=>{const y=mn+(mx-mn)*f;s+=`<text x="${l-4}" y="${Y(y)+4}" text-anchor="end" class="m">${Math.round(y)}</text>`});
+ [0,5,10,15,20,25].forEach(i=>s+=`<text x="${X(i)}" y="${h-8}" text-anchor="middle" class="m">${i}</text>`);
+ s+=`<polyline fill="none" stroke="var(--blue)" stroke-width="2.4" points="${v.map((y,i)=>X(i)+','+Y(y)).join(' ')}"/>`;
+ if(isFinite(pb))s+=`<circle cx="${X(pb)}" cy="${Y(0)}" r="5" fill="var(--a)"/><text x="${X(pb)+8}" y="${Y(0)-8}">payback ${pb.toFixed(1)} yrs</text>`;
+ return s+'</svg>'}
+function barChart(d,en){const w=560,h=230,l=44,t=16,b=28,mn=Math.min(...d.map(x=>x[1]),0),mx=Math.max(...d.map(x=>x[1]),1),Y=y=>t+(mx-y)*(h-t-b)/(mx-mn),bw=90,cs=['var(--r)','var(--blue)','var(--g)'];
+ let s=`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="NPV by scenario"><line x1="${l}" x2="${w-10}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--mut)"/>`;
+ d.forEach((x,i)=>{const cx=l+60+i*160,y0=Y(0),y1=Y(x[1]);s+=`<rect x="${cx}" y="${Math.min(y0,y1)}" width="${bw}" height="${Math.abs(y1-y0)}" fill="${cs[i]}"/><text x="${cx+bw/2}" y="${(x[1]>=0?y1-5:y1+13)}" text-anchor="middle" font-weight="700">${Math.round(x[1])}</text><text x="${cx+bw/2}" y="${h-8}" text-anchor="middle" class="m">${x[0]}</text>`});
+ s+=`<line x1="${l}" x2="${w-10}" y1="${Y(en)}" y2="${Y(en)}" stroke="var(--a)" stroke-dasharray="5 4"/><text x="${w-12}" y="${Y(en)-4}" text-anchor="end">expected ${Math.round(en)}</text>`;return s+'</svg>'}
+function tornado(d){const w=560,rh=34,h=d.length*rh+30,c=w/2+40,mx=Math.max(...d.map(x=>Math.max(-x[1],x[2])),1),S=(w/2-120)/mx;
+ let s=`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Sensitivity tornado"><line x1="${c}" x2="${c}" y1="4" y2="${h-22}" stroke="var(--mut)"/>`;
+ d.forEach((x,i)=>{const y=8+i*rh;s+=`<text x="4" y="${y+16}">${x[0]}</text><rect x="${c+x[1]*S}" y="${y}" width="${-x[1]*S}" height="22" fill="var(--r)"/><rect x="${c}" y="${y}" width="${x[2]*S}" height="22" fill="var(--g)"/><text x="${c+x[1]*S-4}" y="${y+16}" text-anchor="end">${Math.round(x[1])}</text><text x="${c+x[2]*S+4}" y="${y+16}">+${Math.round(x[2])}</text>`});
+ return s+`<text x="${c}" y="${h-6}" text-anchor="middle" class="m">change vs current NPV (Rs m); red = worse, green = better</text></svg>`}
+function barsAnnual(F){const n=F.cf.length-1,w=560,h=230,l=40,t=10,b=26,pos=F.sav.map((s,i)=>s+F.exp[i]),mx=Math.max(...pos),mn=Math.min(...F.cost),Y=y=>t+(mx-y)*(h-t-b)/(mx-mn),bw=(w-l-10)/n-3;
+ let s=`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Annual cash flow"><line x1="${l}" x2="${w-10}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--mut)"/>`;
+ for(let i=1;i<=n;i++){const x=l+(i-1)*(w-l-10)/n;s+=`<rect x="${x}" y="${Y(F.sav[i])}" width="${bw}" height="${Y(0)-Y(F.sav[i])}" fill="var(--blue)"/><rect x="${x}" y="${Y(pos[i])}" width="${bw}" height="${Y(F.sav[i])-Y(pos[i])}" fill="var(--lb)"/><rect x="${x}" y="${Y(0)}" width="${bw}" height="${Y(F.cost[i])-Y(0)}" fill="var(--r)"/>`;if(i%5==0)s+=`<text x="${x+bw/2}" y="${h-8}" text-anchor="middle" class="m">${i}</text>`}
+ s+=`<text x="${l-4}" y="${Y(mx)+4}" text-anchor="end" class="m">${Math.round(mx)}</text><text x="${l-4}" y="${Y(mn)}" text-anchor="end" class="m">${Math.round(mn)}</text>`;
+ s+=`<text x="${l+4}" y="${t+10}">blue: bill savings, light: exports, red: running costs and inverter</text>`;return s+'</svg>'}
+document.getElementById('risk').innerHTML='<tr><th>Risk</th><th>Rating</th><th>Mitigation</th></tr>'+[['Tariff grows slower or is cut','HIGH','Short payback; re-run after each regulator notice'],['Installation cost above quote','MEDIUM','Fixed-price EPC contract; competitive tender'],['Campus cannot use as much solar','MEDIUM','Size to daytime load; verify with 24 months of bills'],['Interest rates rise','MEDIUM','Prefer self-funding or fix the loan rate'],['Net-billing rate cut again','MEDIUM','Size for self-consumption, not export'],['Roof or transformer limits','MEDIUM','Structural and FESCO survey before tender']].map(r=>`<tr><td>${r[0]}</td><td><span class="pill" style="background:${r[1]=='HIGH'?'#C0504D':'#d99a00'}">${r[1]}</span></td><td style="text-align:left">${r[2]}</td></tr>`).join('');
+render();
+</script></body></html>
