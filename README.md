@@ -89,6 +89,3 @@ Colour code: blue = input, black = formula, green = link to another sheet, yello
 
 Capital budgeting, incremental cash-flow analysis, financing comparison (DSCR), sensitivity and scenario analysis, risk registers, financial model documentation and dashboarding.
 
-## License
-
-Add a licence of your choice (for example MIT) before publishing.
